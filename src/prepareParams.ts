@@ -1,7 +1,8 @@
 import { resolveMetrics } from "./crux-convert.js";
+import type { CliArgs, ReportParams } from "./types.js";
 
-export function prepareParams(argv) {
-  const params = {
+export function prepareParams(argv: CliArgs): ReportParams {
+  const params: ReportParams = {
     formFactor: argv.formFactor,
     origin: argv.checkOrigin || false,
     history: argv.history || false,

@@ -1,54 +1,75 @@
 {
   "name": "kruk",
-  "version": "0.8.0",
+  "version": "0.9.0-beta.0",
   "description": "Command Line Tool for CrUX Rest API",
+  "keywords": [
+    "CLS",
+    "Chrome UX Report",
+    "Chrome User Experience Report",
+    "Core Web Vitals",
+    "CrUX",
+    "CrUX API",
+    "CrUX Report",
+    "Cumulative Layout Shift",
+    "FCP",
+    "First Contentful Paint",
+    "LCP",
+    "Largest Contentful Paint",
+    "Web Performance",
+    "metrics",
+    "perfmatters",
+    "webperformance"
+  ],
+  "license": "Apache-2.0",
+  "author": "gotomi",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/gotomi/kruk.git"
   },
-  "main": "src/crux.js",
-  "type": "module",
   "bin": {
-    "kruk": "bin/index.js"
+    "kruk": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "example",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "main": "dist/crux.js",
+  "types": "dist/crux.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/crux.d.ts",
+      "default": "./dist/crux.js"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
-    "lint": "eslint .",
-    "lint:fix": "npm run lint -- --fix"
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
-  "keywords": [
-    "CrUX",
-    "CrUX API",
-    "Chrome User Experience Report",
-    "Chrome UX Report",
-    "CrUX Report",
-    "Core Web Vitals",
-    "Web Performance",
-    "FCP",
-    "LCP",
-    "CLS",
-    "First Contentful Paint",
-    "Largest Contentful Paint",
-    "Cumulative Layout Shift",
-    "webperformance",
-    "perfmatters",
-    "metrics"
-  ],
-  "author": "gotomi",
-  "license": "Apache-2.0",
   "dependencies": {
-    "commander": "^15.0.0",
+    "commander": "^15.1.0",
     "prepend-http": "4.0.0",
-    "table": "^6.9.0"
+    "table": "^6.10.4"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.12.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.7",
-    "globals": "^17.13.0",
-    "jest": "^30.5.2",
-    "nock": "^15.0.1"
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

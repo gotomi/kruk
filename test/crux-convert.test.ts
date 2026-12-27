@@ -1,21 +1,54 @@
-import { expect, describe, test, beforeAll, afterAll } from "@jest/globals";
+import { expect, describe, test, beforeAll, afterAll, vi } from "vitest";
 
 import { convertData, resolveMetrics } from "../src/crux-convert.js";
+import type {
+  ConvertParams,
+  ConvertResult,
+  CruxRecord,
+  GroupedRow,
+  MetricRow,
+} from "../src/types.js";
 
 // Mock the date for consistent testing
-const originalDate = global.Date;
 beforeAll(() => {
-  // Mock Date to return a fixed date
-  global.Date = class extends originalDate {
-    constructor() {
-      super("2025-02-24T12:00:00Z");
-    }
-  };
+  vi.useFakeTimers({ now: new Date("2025-02-24T12:00:00Z") });
 });
 
 afterAll(() => {
-  global.Date = originalDate;
+  vi.useRealTimers();
 });
+
+// convertData returns a tagged union; these helpers assert the success branch
+// and the expected metrics shape so test bodies stay uncluttered
+function expectRows(result: ConvertResult): {
+  params: ConvertParams;
+  metrics: MetricRow[];
+} {
+  if ("error" in result) {
+    throw new Error(`unexpected convertData error: ${result.error}`);
+  }
+
+  if (!Array.isArray(result.metrics)) {
+    throw new Error("expected flat metric rows");
+  }
+
+  return { params: result.params, metrics: result.metrics };
+}
+
+function expectGroups(result: ConvertResult): {
+  params: ConvertParams;
+  metrics: Record<string, GroupedRow[]>;
+} {
+  if ("error" in result) {
+    throw new Error(`unexpected convertData error: ${result.error}`);
+  }
+
+  if (Array.isArray(result.metrics)) {
+    throw new Error("expected grouped metrics");
+  }
+
+  return { params: result.params, metrics: result.metrics };
+}
 
 describe("convertData", () => {
   test("should return error when data is empty", () => {
@@ -24,7 +57,7 @@ describe("convertData", () => {
   });
 
   test("should convert API data to metrics format", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -55,7 +88,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.params).toHaveProperty("url", true);
     expect(result.params).toHaveProperty("formFactor", "PHONE");
@@ -87,7 +120,7 @@ describe("convertData", () => {
   });
 
   test("should group metrics when groupByMetric is true", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -118,7 +151,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData, true);
+    const result = expectGroups(convertData(mockData, true));
 
     expect(result.metrics).toHaveProperty("CLS");
     expect(result.metrics).toHaveProperty("FCP");
@@ -130,7 +163,7 @@ describe("convertData", () => {
   });
 
   test("should convert fraction metrics", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -152,7 +185,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.metrics[0].NAV_TYPES).toEqual({
       fractions: {
@@ -166,7 +199,7 @@ describe("convertData", () => {
   });
 
   test("should convert percentile-only metrics without histogram", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -184,7 +217,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.metrics[0]["LCP-LD"]).toEqual({
       histogram: [],
@@ -194,7 +227,7 @@ describe("convertData", () => {
   });
 
   test("should convert experimental soft-navigation CWV metrics", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://allegro.pl",
@@ -265,7 +298,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.metrics[0]["CLS-SN"]).toEqual({
       histogram: [95.6, 2.61, 1.79],
@@ -320,7 +353,7 @@ describe("convertData", () => {
   });
 
   test("should convert experimental ad metrics as p75 only", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://allegro.pl",
@@ -339,7 +372,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.metrics[0]["AD-COUNT"]).toEqual({
       histogram: [],
@@ -364,7 +397,7 @@ describe("convertData", () => {
   });
 
   test("should ignore metrics unknown to kruk", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -387,14 +420,14 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData);
+    const result = expectRows(convertData(mockData));
 
     expect(result.metrics[0]).not.toHaveProperty("first_input_delay");
     expect(result.metrics[0]).not.toHaveProperty("FID");
   });
 
   test("should group fraction metrics when groupByMetric is true", () => {
-    const mockData = [
+    const mockData: CruxRecord[] = [
       {
         key: {
           url: "https://example.com",
@@ -416,7 +449,7 @@ describe("convertData", () => {
       },
     ];
 
-    const result = convertData(mockData, true);
+    const result = expectGroups(convertData(mockData, true));
 
     expect(result.metrics).toHaveProperty("NAV_TYPES");
     expect(result.metrics.NAV_TYPES).toHaveLength(1);

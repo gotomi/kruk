@@ -1,6 +1,17 @@
-// metrics metadata
+import type {
+  CruxMetric,
+  CruxRecord,
+  ConvertParams,
+  ConvertResult,
+  GroupedMetrics,
+  MetricMeta,
+  MetricRow,
+  MetricValue,
+  Rank,
+} from "./types.js";
 
-const metricsMeta = {
+// metrics metadata
+const metricsMeta: Record<string, MetricMeta> = {
   cumulative_layout_shift: { range: [0.1, 0.25], abbr: "CLS" },
   first_contentful_paint: { range: [1800, 3000], abbr: "FCP" },
   largest_contentful_paint: { range: [2500, 4000], abbr: "LCP" },
@@ -84,11 +95,11 @@ const experimentalMetrics = [
   "experimental_navigation_types_with_softnavs",
 ];
 
-function abbr(metric) {
+function abbr(metric: string): string {
   return metricsMeta[metric] ? metricsMeta[metric].abbr : metric;
 }
 
-export function resolveMetrics(selection = []) {
+export function resolveMetrics(selection: string[] = []): string[] {
   const byAbbr = Object.fromEntries(
     Object.entries(metricsMeta).map(([name, meta]) => [meta.abbr, name]),
   );
@@ -110,22 +121,24 @@ export function resolveMetrics(selection = []) {
   return [...new Set(resolved)];
 }
 
-function metricRank(value, metric) {
-  if (value > metricsMeta[metric].range[1]) {
+function metricRank(value: string | number, range: [number, number]): Rank {
+  const v = Number(value);
+
+  if (v > range[1]) {
     return `poor`;
-  } else if (value > metricsMeta[metric].range[0]) {
+  } else if (v > range[0]) {
     return "average";
   } else {
     return `good`;
   }
 }
 
-function toPercent(value) {
+function toPercent(value: number): number {
   return Math.round(value * 10000) / 100;
 }
 
-function convertMetric(metric, record) {
-  if (record.fractions) {
+function convertMetric(metric: string, record: CruxMetric): MetricValue {
+  if ("fractions" in record) {
     return {
       fractions: Object.fromEntries(
         Object.entries(record.fractions).map(([label, fraction]) => [
@@ -142,31 +155,42 @@ function convertMetric(metric, record) {
     bin.density ? toPercent(bin.density) : 0,
   );
   const p75value = record.percentiles.p75;
+  const meta = metricsMeta[metric];
 
   return {
     histogram,
     p75: p75value,
     rank:
-      metricsMeta[metric].rank === false ? "-" : metricRank(p75value, metric),
+      meta.rank === false
+        ? "-"
+        : meta.range
+          ? metricRank(p75value, meta.range)
+          : "-",
   };
 }
 
-function groupByMetricAndSort(data, sortBy = "histogram") {
-  const keys = new Set(defaultMetrics.map(abbr));
+function groupByMetricAndSort(
+  data: MetricRow[],
+  sortBy: string = "histogram",
+): GroupedMetrics {
+  const keys = new Set<string>(defaultMetrics.map(abbr));
   data.forEach((site) => {
     Object.keys(site).forEach((key) => {
       if (key !== "url" && key !== "minimalGood") keys.add(key);
     });
   });
 
-  const byMetric = {};
+  const byMetric: GroupedMetrics = {};
   keys.forEach((metric) => {
     byMetric[metric] = [];
   });
 
   data.forEach((site) => {
     keys.forEach((metric) => {
-      byMetric[metric].push({ url: site.url, ...site[metric] });
+      byMetric[metric].push({
+        url: site.url,
+        ...(site[metric] as MetricValue),
+      });
     });
   });
 
@@ -175,9 +199,13 @@ function groupByMetricAndSort(data, sortBy = "histogram") {
       if (!a.histogram || !b.histogram) return 0;
 
       const aValue =
-        sortBy === "histogram" ? parseFloat(a.histogram[0]) : parseFloat(b.p75);
+        sortBy === "histogram"
+          ? parseFloat(String(a.histogram[0]))
+          : parseFloat(String(a.p75));
       const bValue =
-        sortBy === "histogram" ? parseFloat(b.histogram[0]) : parseFloat(a.p75);
+        sortBy === "histogram"
+          ? parseFloat(String(b.histogram[0]))
+          : parseFloat(String(b.p75));
 
       return bValue - aValue;
     });
@@ -186,13 +214,16 @@ function groupByMetricAndSort(data, sortBy = "histogram") {
   return byMetric;
 }
 
-export function convertData(data, groupByMetric = false) {
+export function convertData(
+  data: CruxRecord[],
+  groupByMetric = false,
+): ConvertResult {
   if (!data.length)
     return {
       error: "data not found",
     };
 
-  const params = JSON.parse(JSON.stringify(data[0].key));
+  const params = JSON.parse(JSON.stringify(data[0].key)) as ConvertParams;
 
   params.collectionPeriod = data[0].collectionPeriod;
 
@@ -206,10 +237,10 @@ export function convertData(data, groupByMetric = false) {
     day: "numeric",
   }).format(new Date());
 
-  const metrics = data
+  const metrics: MetricRow[] = data
     .map((el) => {
-      const item = {
-        url: (el.key.url || el.key.origin)
+      const item: MetricRow = {
+        url: (el.key.url || el.key.origin)!
           .replaceAll("https://", "")
           .replaceAll("http://", ""),
       };
@@ -218,7 +249,7 @@ export function convertData(data, groupByMetric = false) {
       // defaults first, then experimental soft-nav variants, then the rest,
       // so the -SN columns line up next to the stable ones
       const returned = Object.keys(el.metrics).filter(
-        (metric) => metricsMeta[metric] && !defaultMetrics.includes(metric),
+        (metric) => metric in metricsMeta && !defaultMetrics.includes(metric),
       );
       const metricNames = [
         ...defaultMetrics,
@@ -238,14 +269,15 @@ export function convertData(data, groupByMetric = false) {
           return;
         }
 
-        item[m] = convertMetric(metric, el.metrics[metric]);
+        const value = convertMetric(metric, el.metrics[metric]);
+        item[m] = value;
 
         if (
           CoreWebVitals.includes(metric) &&
-          item[m].histogram &&
-          item[m].histogram.length
+          value.histogram &&
+          value.histogram.length
         ) {
-          minimalGood = Math.min(minimalGood, item[m].histogram[0]);
+          minimalGood = Math.min(minimalGood, value.histogram[0]);
         }
       });
       item.minimalGood = minimalGood;

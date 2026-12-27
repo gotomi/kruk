@@ -18,6 +18,11 @@ jobs:
       # trusted publishing (OIDC) requires npm >= 11.5.1
       - run: npm install -g npm@latest
       - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
       - name: Publish to npm
         run: |
           VERSION=$(node -p "require('./package.json').version")

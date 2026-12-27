@@ -1,21 +1,24 @@
 #!/usr/bin/env node
+import { readFile } from "fs/promises";
+
+import { Command, Option } from "commander";
+
 import {
   printTable,
   printDistribution,
   printCSV,
   printHeading,
-} from "../src/crux-output.js";
-import { getReports } from "../src/crux.js";
-import { prepareParams } from "../src/prepareParams.js";
-import { Command, Option } from "commander";
-import { readFile } from "fs/promises";
+} from "./crux-output.js";
+import { getReports } from "./crux.js";
+import { prepareParams } from "./prepareParams.js";
+import type { CliArgs, MetricRow } from "./types.js";
 
 const info = JSON.parse(
-  await readFile(new URL("../package.json", import.meta.url)),
-);
+  await readFile(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
 const program = new Command();
 
-function commaSeparatedList(value) {
+function commaSeparatedList(value: string): string[] {
   return value.split(",");
 }
 
@@ -76,33 +79,37 @@ program
 
 program.parse();
 
-const argv = program.opts();
+const argv = program.opts<CliArgs>();
 
 let params;
 try {
   params = prepareParams(argv);
 } catch (error) {
-  console.error(error.message);
+  console.error((error as Error).message);
   process.exit(1);
 }
 
-const data = await getReports(argv.urls, argv.key, params);
+const data = await getReports(
+  argv.urls as string[],
+  argv.key as string,
+  params,
+);
 
-if (data.error) {
+if (!Array.isArray(data) && "error" in data) {
   console.log(data);
   process.exit();
 }
 
-if (argv.output === "json" || argv.history) {
+if (Array.isArray(data) || argv.output === "json") {
   //todo - other view for history data
   console.log(JSON.stringify(data));
 } else if (argv.output === "csv") {
   printHeading(data.params);
-  printCSV(data.metrics);
+  printCSV(data.metrics as MetricRow[]);
 } else if (argv.output === "distribution") {
   printHeading(data.params);
-  printDistribution(data.metrics);
+  printDistribution(data.metrics as MetricRow[]);
 } else {
   printHeading(data.params);
-  printTable(data.metrics);
+  printTable(data.metrics as MetricRow[]);
 }
