@@ -1,16 +1,16 @@
-function green(value) {
+function green(value: string | number) {
   return `\u001b[32m${value}\u001b[0m`;
 }
 
-function yellow(value) {
+function yellow(value: string | number) {
   return `\u001b[33m${value}\u001b[0m`;
 }
 
-function red(value) {
+function red(value: string | number) {
   return `\u001b[31m${value}\u001b[0m`;
 }
 
-function bold(value) {
+function bold(value: string | number) {
   return `\u001b[1m${value} \u001b[0m`;
 }
 

@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **BREAKING**: The package is now written in TypeScript and published compiled to `dist/` with TypeScript declarations (`dist/crux.d.ts`). The documented import (`import { getReports } from "kruk"`) keeps working and is now fully typed; undocumented deep imports such as `kruk/src/crux-output.js` no longer resolve. Bump the major/minor version accordingly on release.
+- Added an `engines` field (`node >= 22.12.0`), matching the actual requirement imposed by `commander` 15 and the dev toolchain.
+- Dev toolchain moved to the VoidZero stack: Jest → Vitest (native ESM, no `--experimental-vm-modules`), ESLint + Prettier → oxlint (type-aware, `oxlint-tsgolint` backend) + oxfmt.
+- The publish workflow now runs lint, format check, typecheck, tests and build before publishing.
+
+### Removed
+
+- `nock` dev dependency (unused — the test suite uses inline fixtures and a stubbed global `fetch` for `runQuery`).
+- Dev dependencies replaced by the toolchain migration: `jest`, `@jest/globals`, `eslint`, `@eslint/js`, `eslint-plugin-prettier`, `eslint-config-prettier`, `prettier`, `globals`.
+
+### Added
+
+- `runQuery` test coverage: record-endpoint POST shape, API error propagation (`error.message`, `params`, `errors`) and API-key URL encoding.
+
 ## [0.8.0] - 2026-11-11
 
 ### Added

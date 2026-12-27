@@ -1,8 +1,16 @@
-import { green, red, yellow, bold } from "./utils/format.js";
 import { table } from "table";
 
-function drawDistribution(histogram) {
-  function colorize(index, value) {
+import type {
+  ConvertParams,
+  MetricFieldValue,
+  MetricRow,
+  MetricValue,
+  Rank,
+} from "./types.js";
+import { green, red, yellow, bold } from "./utils/format.js";
+
+function drawDistribution(histogram: number[]) {
+  function colorize(index: number, value: string) {
     if (index === 0) {
       return green(value);
     }
@@ -16,7 +24,7 @@ function drawDistribution(histogram) {
     }
   }
 
-  function draw(value) {
+  function draw(value: number) {
     let line = "";
     for (let i = 0; i < value; i++) {
       line += "\u25AA";
@@ -38,7 +46,11 @@ function drawDistribution(histogram) {
   return distributionLine + " " + distributionValue + "\n";
 }
 
-function colorizeValue(value, rank, pad = 0) {
+function colorizeValue(
+  value: string | number | null,
+  rank: Rank | "-",
+  pad = 0,
+) {
   const v = (value + "").padEnd(pad);
 
   if (rank === "poor") {
@@ -50,14 +62,18 @@ function colorizeValue(value, rank, pad = 0) {
   }
 }
 
-function fractionsText(fractions) {
+function fractionsText(fractions: Record<string, number>) {
   return Object.entries(fractions)
     .sort((a, b) => b[1] - a[1])
     .map(([label, value]) => `${label} ${value}%`)
     .join(" · ");
 }
 
-function printTable(data) {
+function isMetricValue(it: MetricFieldValue): it is MetricValue {
+  return typeof it === "object";
+}
+
+function printTable(data: MetricRow[]) {
   const headings = Object.keys(data[0]).filter(
     (item) => item !== "minimalGood",
   );
@@ -65,30 +81,31 @@ function printTable(data) {
     Object.entries(item)
       .filter((entry) => entry[0] !== "minimalGood")
       .map((entry) => {
-        const it = entry[1];
+        const it = entry[1] as MetricFieldValue;
 
-        if (typeof it !== "object") return it;
+        if (!isMetricValue(it)) return it;
         if (it.fractions) return fractionsText(it.fractions);
         return colorizeValue(it.p75, it.rank);
       }),
   );
-  const tableData = [headings].concat(values);
+  const tableData: (string | number)[][] = [headings, ...values];
   const output = table(tableData);
 
   console.log(output);
 }
 
-function printDistribution(data) {
+function printDistribution(data: MetricRow[]) {
   const headings = Object.keys(data[0]);
   const values = data
     .map((item) =>
       Object.entries(item)
         .map((entry, i) => {
-          const [key, it] = entry;
+          const key = entry[0];
+          const it = entry[1] as MetricFieldValue;
 
           if (key === "minimalGood") return;
 
-          if (typeof it === "object") {
+          if (isMetricValue(it)) {
             if (it.fractions) {
               return (
                 bold(headings[i].padStart(4)) +
@@ -102,7 +119,7 @@ function printDistribution(data) {
               bold(headings[i].padStart(4)) +
               "" +
               colorizeValue(it.p75, it.rank, 6) +
-              (it.histogram.length ? drawDistribution(it.histogram) : "\n")
+              (it.histogram?.length ? drawDistribution(it.histogram) : "\n")
             );
           } else {
             return "\n" + bold(it) + "\n";
@@ -115,7 +132,7 @@ function printDistribution(data) {
   console.log(values);
 }
 
-function printCSV(data) {
+function printCSV(data: MetricRow[]) {
   const titleRow = ["url", "metric", "p75", "good", "average", "poor"].join(
     ";",
   );
@@ -125,14 +142,16 @@ function printCSV(data) {
       const url = item.url;
 
       return Object.values(item)
-        .map((it, i) => {
-          if (typeof it === "object") {
+        .map((raw, i) => {
+          const it = raw as MetricFieldValue;
+
+          if (isMetricValue(it)) {
             const distribution = it.fractions
               ? Object.entries(it.fractions)
                   .sort((a, b) => b[1] - a[1])
                   .map(([label, value]) => `${label}=${value}`)
                   .join(";")
-              : it.histogram.join(";");
+              : it.histogram?.join(";");
 
             return [
               url,
@@ -149,13 +168,14 @@ function printCSV(data) {
   console.log(titleRow + values);
 }
 
-function printHeading(params) {
-  // eslint-disable-next-line no-unused-vars
+function printHeading(params: ConvertParams) {
   const { collectionPeriod, date, origin, url, ...rest } = params;
 
-  const formatCollectionPeriod = (period) => {
+  const formatCollectionPeriod = (
+    period: NonNullable<ConvertParams["collectionPeriod"]>,
+  ) => {
     const { firstDate, lastDate } = period;
-    const formatDate = (d) =>
+    const formatDate = (d: { year: number; month: number; day: number }) =>
       new Date(d.year, d.month - 1, d.day).toLocaleString("pl-PL", {
         year: "numeric",
         month: "numeric",

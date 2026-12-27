@@ -1,4 +1,5 @@
-import { expect, describe, test } from "@jest/globals";
+import { expect, describe, test } from "vitest";
+
 import { green, red, yellow, bold } from "../src/utils/format.js";
 
 describe("format utility functions", () => {

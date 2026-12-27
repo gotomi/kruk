@@ -1,10 +1,11 @@
-import { expect, describe, test } from "@jest/globals";
+import { expect, describe, test } from "vitest";
 
 import { prepareParams } from "../src/prepareParams.js";
+import type { CliArgs } from "../src/types.js";
 
 describe("prepareParams", () => {
   test("should handle basic parameters", () => {
-    const argv = {
+    const argv: CliArgs = {
       formFactor: "PHONE",
     };
 
@@ -19,7 +20,7 @@ describe("prepareParams", () => {
   });
 
   test("should handle checkOrigin parameter", () => {
-    const argv = {
+    const argv: CliArgs = {
       formFactor: "PHONE",
       checkOrigin: true,
     };
@@ -35,7 +36,7 @@ describe("prepareParams", () => {
   });
 
   test("should handle history parameter", () => {
-    const argv = {
+    const argv: CliArgs = {
       formFactor: "PHONE",
       history: true,
     };
@@ -51,7 +52,7 @@ describe("prepareParams", () => {
   });
 
   test("should handle experimental parameter", () => {
-    const argv = {
+    const argv: CliArgs = {
       formFactor: "PHONE",
       experimental: true,
     };

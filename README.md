@@ -126,7 +126,7 @@ Distribution output:
 
 ## Programmatic Usage
 
-Kruk can also be used as a module in your Node.js applications.
+Kruk can also be used as a module in your Node.js applications. The package ships TypeScript declarations, so `getReports` and its options are fully typed out of the box.
 
 ### Installation
 
@@ -207,7 +207,7 @@ The response will include metrics data in the following format:
 
 ## Requirements
 
-- Node.js
+- Node.js 22.12 or newer
 - Google API Key with access to Chrome UX Report API
 
 ## Note

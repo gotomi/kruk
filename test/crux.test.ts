@@ -1,10 +1,7 @@
-// Since mocking modules in ESM is challenging, we'll focus on basic structure validation
-// For a real test suite, we would need to set up proper ES module mocking
-// or consider using a test runner designed for ES modules
-import { expect, describe, test } from "@jest/globals";
+import { expect, describe, test, vi } from "vitest";
 
-import { getReports, buildQueryParams } from "../src/crux.js";
 import { defaultMetrics, experimentalMetrics } from "../src/crux-convert.js";
+import { getReports, buildQueryParams, runQuery } from "../src/crux.js";
 
 describe("crux module structure", () => {
   test("getReports function exists", () => {
@@ -127,7 +124,7 @@ describe("buildQueryParams", () => {
 
   test("adds collectionPeriodCount only for history queries", () => {
     const base = {
-      formFactor: "PHONE",
+      formFactor: "PHONE" as const,
       origin: false,
       metrics: [],
       periods: 12,
@@ -140,5 +137,77 @@ describe("buildQueryParams", () => {
     expect(
       buildQueryParams({ ...base, history: false }, "https://example.com"),
     ).not.toHaveProperty("collectionPeriodCount");
+  });
+});
+
+describe("runQuery", () => {
+  test("posts the query to the record endpoint and returns the body", async () => {
+    const body = { record: { key: { url: "https://example.com" } } };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const queryParams = {
+      formFactor: "PHONE",
+      url: "https://example.com",
+      metrics: ["cumulative_layout_shift"],
+    };
+    const result = await runQuery("KEY", queryParams);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=KEY",
+    );
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify(queryParams));
+    expect(result).toEqual(body);
+
+    vi.unstubAllGlobals();
+  });
+
+  test("throws an Error carrying API message, params and errors on failure", async () => {
+    const apiError = {
+      error: {
+        message: "API key not valid",
+        errors: [{ reason: "keyInvalid" }],
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify(apiError), { status: 400 }),
+        ),
+    );
+
+    const queryParams = { url: "https://example.com", metrics: ["cls"] };
+    const error = await runQuery("BAD KEY/;", queryParams).catch((e) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe("API key not valid");
+    expect(error.params).toEqual(queryParams);
+    expect(error.errors).toEqual([{ reason: "keyInvalid" }]);
+
+    vi.unstubAllGlobals();
+  });
+
+  test("url-encodes the API key in the request URL", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ record: {} }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runQuery("SECRET&KEY=1", {});
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toContain("key=SECRET%26KEY%3D1");
+    expect(url).not.toContain("SECRET&KEY=1");
+
+    vi.unstubAllGlobals();
   });
 });

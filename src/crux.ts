@@ -1,13 +1,25 @@
+import prependHttp from "prepend-http";
+
 import {
   convertData,
   defaultMetrics,
   experimentalMetrics,
 } from "./crux-convert.js";
-import prependHttp from "prepend-http";
+import type {
+  ConvertResult,
+  CruxRecord,
+  QueryParams,
+  QueryResponse,
+  ReportParams,
+} from "./types.js";
 
 const CRUX_API_URL = "https://chromeuxreport.googleapis.com/v1";
 
-export async function runQuery(API_KEY, cruxQueryParams, history = false) {
+export async function runQuery(
+  API_KEY: string,
+  cruxQueryParams: QueryParams,
+  history = false,
+): Promise<QueryResponse> {
   const endpoint = history
     ? "records:queryHistoryRecord"
     : "records:queryRecord";
@@ -17,24 +29,28 @@ export async function runQuery(API_KEY, cruxQueryParams, history = false) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(cruxQueryParams),
   });
-  const data = await response.json();
+  // trust boundary: the CrUX API JSON response
+  const data = (await response.json()) as QueryResponse;
 
   if (!response.ok) {
-    const error = new Error(
-      data?.error?.message ?? `CrUX API request failed (${response.status})`,
+    throw Object.assign(
+      new Error(
+        data?.error?.message ?? `CrUX API request failed (${response.status})`,
+      ),
+      { params: cruxQueryParams, errors: data?.error?.errors },
     );
-    error.params = cruxQueryParams;
-    error.errors = data?.error?.errors;
-    throw error;
   }
 
   return data;
 }
 
-export function buildQueryParams(params, url) {
+export function buildQueryParams(
+  params: ReportParams,
+  url: string,
+): QueryParams {
   const { formFactor, history, origin, metrics, periods, experimental } =
     params;
-  const queryParams = {};
+  const queryParams: QueryParams = {};
 
   // the API rejects ALL_FORM_FACTORS as a request value, the aggregated
   // record is returned when formFactor is omitted
@@ -48,7 +64,7 @@ export function buildQueryParams(params, url) {
     queryParams.url = url;
   }
 
-  const selected = metrics && metrics.length ? metrics : defaultMetrics;
+  const selected = metrics && metrics.length ? metrics : [...defaultMetrics];
   queryParams.metrics = experimental
     ? [...new Set([...selected, ...experimentalMetrics])]
     : selected;
@@ -60,12 +76,18 @@ export function buildQueryParams(params, url) {
   return queryParams;
 }
 
-function handleErrors(error) {
+function handleErrors(error: unknown) {
   // the API key travels in the URL only and never in error.params
-  console.log({ params: error.params, errors: error.errors ?? error.message });
+  const err = error as Error & { params?: QueryParams; errors?: unknown };
+  console.log({ params: err.params, errors: err.errors ?? err.message });
 }
 
-export async function getReports(urls, API_KEY, params, groupByMetric = false) {
+export async function getReports(
+  urls: string[],
+  API_KEY: string,
+  params: ReportParams,
+  groupByMetric = false,
+): Promise<ConvertResult | CruxRecord[]> {
   const { history } = params;
   const tasks = urls
     .map((url) => prependHttp(url))
@@ -88,7 +110,19 @@ export async function getReports(urls, API_KEY, params, groupByMetric = false) {
 
   const data = responses
     .filter((response) => !!response)
-    .map((response) => response.record);
+    .map((response) => response.record as CruxRecord);
 
   return !history ? convertData(data, groupByMetric) : data;
 }
+
+export type {
+  CliArgs,
+  ConvertResult,
+  CruxRecord,
+  FormFactor,
+  GroupedMetrics,
+  MetricRow,
+  MetricValue,
+  QueryParams,
+  ReportParams,
+} from "./types.js";
